@@ -16,9 +16,7 @@ hero:
     - theme: alt
       text: See How Backups Work
       link: /how-backups-work/
-    - theme: alt
-      text: View on GitHub
-      link: https://github.com/crmne/kamal-backup
+    - star: true
   image:
     src: /assets/images/logo.svg
     alt: kamal-backup
