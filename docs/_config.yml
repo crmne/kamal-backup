@@ -42,9 +42,20 @@ jekyll_vitepress:
     url: /getting-started/
   seo:
     page_type: TechArticle
+    software:
+      name: kamal-backup
+      repository: https://github.com/crmne/kamal-backup
+      language: Ruby
+      runtime: Kamal, Docker
+      license: https://opensource.org/licenses/MIT
+      keywords: [Kamal, Rails, backups, PostgreSQL, MySQL, SQLite, Active Storage, restic, restore drills]
+      same_as:
+        - https://rubygems.org/gems/kamal-backup
     image:
-      path: /assets/images/logo.svg
-      alt: kamal-backup
+      path: /assets/images/social-card.png
+      alt: "kamal-backup: Rails backups in one Kamal accessory. A terminal lists a database and a files snapshot from one run, and a restore drill that passed."
+      width: 1200
+      height: 630
     publisher:
       type: Organization
       name: kamal-backup
@@ -144,6 +155,7 @@ plugins:
 exclude:
   - _site
   - 2026-11-13-seo.md
+  - research
   - .jekyll-cache
   - .sass-cache
   - .bundle
