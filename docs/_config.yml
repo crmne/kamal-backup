@@ -37,6 +37,9 @@ defaults:
       layout: default
 
 jekyll_vitepress:
+  nav_cta:
+    text: Get started
+    url: /getting-started/
   seo:
     page_type: TechArticle
     image:
@@ -131,6 +134,8 @@ jekyll_vitepress:
   # and master at /next/.
   versions:
     next: true
+  version:
+    file: ../lib/kamal_backup/version.rb
 
 plugins:
   - jekyll-vitepress-theme

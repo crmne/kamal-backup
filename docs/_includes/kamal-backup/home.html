@@ -1,0 +1,237 @@
+<div class="kb">
+
+<section class="kb-hero-demo">
+  <figure class="kb-scene kb-hero-scene">
+    <div class="kb-bar"><i></i><i></i><i></i><span>the backup accessory</span></div>
+<pre class="kb-term"><span class="ps">accessory $</span> <span class="cmd">kamal-backup schedule</span>
+INFO [kamal-backup] backup started at 2026-12-05T15:09:26Z
+  INFO restic repository not ready, running restic init
+  INFO backing up file content as databases/storefront/app/sqlite.sqlite3
+  INFO backing up 1 file path(s): [REDACTED]/storefront/storage
+  INFO running restic forget/prune with retention policy for type:database, adapter:sqlite
+  INFO running restic forget/prune with retention policy for type:files
+<span class="ok">INFO [kamal-backup] backup completed at 2026-12-05T15:09:33Z</span>
+
+<span class="ps">accessory $</span> <span class="cmd">kamal-backup list</span>
+ID        Time                 Paths                                     Size
+------------------------------------------------------------------------------------
+6e47bb84  2026-12-05 15:09:29  /databases/storefront/app/sqlite.sqlite3  148.000 KiB
+f0508bfb  2026-12-05 15:09:30  /tmp/storefront/storage                   801.705 KiB
+------------------------------------------------------------------------------------
+2 snapshots</pre>
+    <figcaption>One run, two snapshots: the database and the files beside it. Captured from a demo app with synthetic data in the kamal-backup 1.1.1 image; restic's command lines and the Host and Tags columns are trimmed.</figcaption>
+  </figure>
+</section>
+
+<section class="kb-problem">
+  <h2>Kamal runs your database. Nothing backs it&nbsp;up.</h2>
+  <p>Kamal boots Postgres or MySQL as an accessory and keeps it running. It has <a href="https://kamal-deploy.org/docs/commands/view-all-commands/" target="_blank" rel="noreferrer">no backup command</a>, so backups become a side project: a cron job with <code>pg_dump</code>, a bucket, an upload script, and a restore nobody has tried.</p>
+  <p>kamal-backup is one more accessory. It dumps the database with the database's own tools, snapshots the Active Storage volumes you list, and stores both with <a href="https://restic.net" target="_blank" rel="noreferrer">restic</a>, encrypted and deduplicated.</p>
+</section>
+
+<div class="kb-scenes">
+
+<section class="kb-row">
+  <div class="kb-copytext">
+    <h2>Backups run beside your app</h2>
+    <p><code>init</code> writes <code>config/kamal-backup.yml</code> and prints the accessory block. Add it, boot it, and the accessory backs up on your schedule.</p>
+    <p>A run that fails to export stops, exits non-zero and logs an <code>ERROR</code> line for your log monitoring to catch. The next run tries again.</p>
+    <p class="kb-more"><a href="{{ '/getting-started/' | relative_url }}">Getting started</a></p>
+  </div>
+  <figure class="kb-scene">
+    <div class="kb-bar"><i></i><i></i><i></i><span>config/deploy.yml</span></div>
+<pre class="kb-term"><span class="key">accessories:</span>
+  <span class="key">backup:</span>
+    <span class="key">image:</span> ghcr.io/crmne/kamal-backup:latest
+    <span class="key">host:</span> chatwithwork.com
+    <span class="key">files:</span>
+      - config/kamal-backup.yml:/app/config/kamal-backup.yml:ro
+    <span class="key">env:</span>
+      <span class="key">secret:</span>
+        - DATABASE_PASSWORD
+        - RESTIC_PASSWORD
+        - AWS_ACCESS_KEY_ID
+        - AWS_SECRET_ACCESS_KEY
+    <span class="key">volumes:</span>
+      - "chatwithwork_storage:/data/storage"
+      - "chatwithwork_backup_state:/var/lib/kamal-backup"
+
+<span class="ps">$</span> <span class="cmd">bin/kamal accessory boot backup</span></pre>
+    <figcaption>The accessory block from the README.</figcaption>
+  </figure>
+</section>
+
+<section class="kb-row">
+  <div class="kb-copytext">
+    <h2>Your uploads come with your database</h2>
+    <p>List the volumes that hold your Active Storage files. Each run snapshots them next to the database dump, so a restore brings back both from the same moment.</p>
+    <p>SQLite gets a proper <code>.backup</code>, and its raw database, WAL and shared-memory files stay out of the file snapshot.</p>
+    <p class="kb-more"><a href="{{ '/how-backups-work/' | relative_url }}">How backups work</a></p>
+  </div>
+  <figure class="kb-scene">
+    <div class="kb-bar"><i></i><i></i><i></i><span>the backup log</span></div>
+<pre class="kb-term">  INFO Running sqlite3 [REDACTED]/storefront/storage/production.sqlite3
+       .backup '[REDACTED]/kamal-backup-20261205-35-icmzlx.sqlite3'
+  INFO backing up file content as databases/storefront/app/sqlite.sqlite3
+  INFO backing up 1 file path(s): [REDACTED]/storefront/storage
+  INFO Running restic backup --host storefront-backup
+       --exclude [REDACTED]/storefront/storage/production.sqlite3
+       --exclude [REDACTED]/storefront/storage/production.sqlite3-wal
+       --exclude [REDACTED]/storefront/storage/production.sqlite3-shm
+       [REDACTED]/storefront/storage
+       --tag kamal-backup --tag app:storefront --tag type:files</pre>
+    <figcaption>From the demo run's log, wrapped to fit. The environment variables before each command are left out.</figcaption>
+  </figure>
+</section>
+
+<section class="kb-row">
+  <div class="kb-copytext">
+    <h2>Open last night's production data on your laptop</h2>
+    <p>Restore the latest snapshot into your development database and storage folder, to debug with real data. It asks before it overwrites anything, and refuses a target that looks like production.</p>
+    <p class="kb-more"><a href="{{ '/restore/' | relative_url }}">Restore</a></p>
+  </div>
+  <figure class="kb-scene">
+    <div class="kb-bar"><i></i><i></i><i></i><span>your app's checkout</span></div>
+<pre class="kb-term"><span class="ps">app $</span> <span class="cmd">kamal-backup restore local latest</span>
+{
+  "kind": "restore_result",
+  <span class="ok">"status": "ok"</span>,
+  "scope": "local",
+  "databases": [{ "snapshot": "6e47bb84", "adapter": "sqlite",
+                  "target": "storage/development.sqlite3" }],
+  "files": { "snapshot": "f0508bfb",
+             "target_paths": ["/tmp/storefront-app/storage"] }
+}
+
+<span class="ps">app $</span> <span class="cmd">sqlite3 storage/development.sqlite3 "select count(*) from users"</span>
+1284</pre>
+    <figcaption>The demo's 1,284 users and 5,310 orders came back, with all eight upload files. JSON trimmed; the run used <code>--yes</code> to answer the prompt.</figcaption>
+  </figure>
+</section>
+
+<section class="kb-row">
+  <div class="kb-copytext">
+    <h2>Know a restore works before you need one</h2>
+    <p>A drill restores into a scratch database next to production, runs your check, and records the result. The live database is never touched.</p>
+    <p>Run it by hand before a release, or on a schedule of its own.</p>
+    <p class="kb-more"><a href="{{ '/restore-drills/' | relative_url }}">Restore drills</a></p>
+  </div>
+  <figure class="kb-scene">
+    <div class="kb-bar"><i></i><i></i><i></i><span>the backup accessory</span></div>
+<pre class="kb-term"><span class="ps">accessory $</span> <span class="cmd">kamal-backup drill production latest \
+    --sqlite-path /tmp/storefront/restore/db/restore.sqlite3 \
+    --files /tmp/storefront/restore/files \
+    --check "sqlite3 /tmp/storefront/restore/db/restore.sqlite3 \
+             'select count(*) from users'"</span>
+{
+  "kind": "drill_result",
+  <span class="ok">"status": "ok"</span>,
+  "scope": "production",
+  "started_at": "2026-12-05T15:09:53Z",
+  "finished_at": "2026-12-05T15:09:57Z",
+  "check": {
+    <span class="ok">"status": "ok"</span>,
+    "output": "1284"
+  }
+}</pre>
+    <figcaption>The drill restored the snapshot into scratch paths and its check counted the users. JSON trimmed; the run used <code>--yes</code>.</figcaption>
+  </figure>
+</section>
+
+<section class="kb-row">
+  <div class="kb-copytext">
+    <h2>Hand reviewers evidence, not a promise</h2>
+    <p>Security reviews such as <a href="{{ '/evidence/' | relative_url }}">CASA</a> ask whether backups run and restores work. One command prints redacted JSON: the latest snapshots, the last repository check, the last drill, retention and tool versions.</p>
+    <p class="kb-more"><a href="{{ '/evidence/' | relative_url }}">Evidence for security reviews</a></p>
+  </div>
+  <figure class="kb-scene">
+    <div class="kb-bar"><i></i><i></i><i></i><span>your app's checkout</span></div>
+<pre class="kb-term"><span class="ps">app $</span> <span class="cmd">bundle exec kamal-backup evidence</span>
+{
+  "kind": "evidence",
+  "app_name": "storefront",
+  "restic_repository": "[REDACTED]/storefront/backups",
+  "retention": { "RESTIC_KEEP_LAST": "7", "RESTIC_KEEP_DAILY": "7", ... },
+  "latest_database_backups": { "app": { "id": "6e47bb84", ... } },
+  "latest_file_backup": { "id": "f0508bfb", ... },
+  "last_restic_check": { <span class="ok">"status": "ok"</span>, ... },
+  "last_restore_drill": { <span class="ok">"status": "ok"</span>, "check": { "output": "1284" } },
+  "image_version": "1.1.1",
+  "tool_versions": { "restic": "restic 0.18.1 ...", ... }
+}</pre>
+    <figcaption>From the demo run, trimmed. In the demo it ran inside the accessory; from your checkout it reaches the accessory through Kamal.</figcaption>
+  </figure>
+</section>
+
+</div>
+
+<section class="kb-proof">
+  <h2>Every release restores into these databases</h2>
+  <p>Before a version ships, its tests back up and restore real databases and compare what comes back: data, views, routines, triggers, events and schemas.</p>
+  <div class="kb-matrix">
+    <div><b>PostgreSQL</b><span>14, 15, 16, 17, 18</span></div>
+    <div><b>MySQL</b><span>8.0, 8.4 LTS</span></div>
+    <div><b>MariaDB</b><span>10.11, 11.4, 11.8 LTS</span></div>
+    <div><b>SQLite</b><span>WAL mode included</span></div>
+  </div>
+  <p class="kb-note"><a href="{{ '/restore/#validated-database-versions' | relative_url }}">The restore test matrix</a> · 26,564 downloads on <a href="https://rubygems.org/gems/kamal-backup" target="_blank" rel="noreferrer">RubyGems</a> and 174 stars on <a href="https://github.com/crmne/kamal-backup" target="_blank" rel="noreferrer">GitHub</a> (5 December 2026)</p>
+</section>
+
+<section class="kb-config">
+  <h2>One file of settings</h2>
+  <p>One database, the folder that holds your uploads, a repository and a schedule. Secrets stay in Kamal's secrets.</p>
+  <figure class="kb-scene">
+    <div class="kb-bar"><i></i><i></i><i></i><span>config/kamal-backup.yml</span><button type="button" class="kb-copy kb-copy-sm">Copy</button></div>
+<pre class="kb-term"><code><span class="key">app:</span> chatwithwork
+<span class="key">accessory:</span> backup
+<span class="key">databases:</span>
+  - <span class="key">name:</span> app
+    <span class="key">adapter:</span> postgres
+    <span class="key">url:</span> postgres://chatwithwork@chatwithwork-db:5432/chatwithwork_production
+    <span class="key">password:</span>
+      <span class="key">secret:</span> DATABASE_PASSWORD
+<span class="key">paths:</span>
+  - /data/storage
+<span class="key">restic:</span>
+  <span class="key">repository:</span> s3:https://s3.example.com/chatwithwork-backups
+  <span class="key">password:</span>
+    <span class="key">secret:</span> RESTIC_PASSWORD
+  <span class="key">init_if_missing:</span> true
+<span class="key">backup:</span>
+  <span class="key">schedule:</span> 1d</code></pre>
+  </figure>
+</section>
+
+<section class="kb-more-list">
+  <h2>Also built in</h2>
+  <dl>
+    <div><dt><a href="{{ '/configuration/#repository-backends' | relative_url }}">Your storage, your choice</a></dt><dd>S3, a restic REST server, SFTP or any rclone remote.</dd></div>
+    <div><dt><a href="{{ '/configuration/#useful-options' | relative_url }}">Retention you set</a></dt><dd>Keep last, daily, weekly, monthly and yearly snapshots, in the numbers you choose.</dd></div>
+    <div><dt><a href="{{ '/configuration/' | relative_url }}">Several databases</a></dt><dd>One accessory backs up every database you list, each with its own history.</dd></div>
+    <div><dt><a href="{{ '/commands/' | relative_url }}">One dump, one file</a></dt><dd><code>dump latest -o</code> downloads a database dump from any snapshot.</dd></div>
+    <div><dt><a href="{{ '/migrating-hosts/' | relative_url }}">Move servers from the backup</a></dt><dd>A new host restores from the repository, and the move doubles as a drill.</dd></div>
+    <div><dt><a href="{{ '/commands/#main-shape' | relative_url }}">Kamal destinations</a></dt><dd><code>-d staging</code> and <code>-c</code> work as they do in Kamal.</dd></div>
+  </dl>
+</section>
+
+<section class="kb-didnt">
+  <h2>No backup service to sign up for</h2>
+  <p class="kb-lede">Each of these is something you'd otherwise pay for, run or learn.</p>
+  <dl>
+    <div><dt>A monthly bill</dt><dd>The accessory runs on your server. You pay for the storage you already chose.</dd></div>
+    <div><dt>A second deploy tool</dt><dd>Booted, logged and upgraded with Kamal, like your other accessories.</dd></div>
+    <div><dt>A format only we can read</dt><dd>Snapshots live in a plain restic repository. restic can restore them without kamal-backup.</dd></div>
+  </dl>
+</section>
+
+<section class="kb-close">
+  <h2>Backups that feel like one more accessory.</h2>
+  <div class="kb-install">
+    <pre><code>bundle add kamal-backup --group development &amp;&amp; bundle exec kamal-backup init</code></pre>
+    <button type="button" class="kb-copy">Copy</button>
+  </div>
+  <p class="kb-after"><a href="{{ '/getting-started/' | relative_url }}">Getting started</a> · <a href="{{ '/restore-drills/' | relative_url }}">Restore drills</a> · <a href="https://github.com/crmne/kamal-backup" target="_blank" rel="noreferrer">Source on GitHub</a></p>
+</section>
+
+</div>
+<script src="{{ '/assets/js/kamal-backup-home.js' | relative_url }}" defer></script>
