@@ -4,5 +4,5 @@ source 'https://rubygems.org'
 
 gem 'jekyll', '~> 4.4'
 gem 'jekyll-redirect-from', '~> 0.16'
-gem 'jekyll-vitepress-theme'
+gem 'jekyll-vitepress-theme', '~> 1.15'
 gem 'webrick', '~> 1.8'
