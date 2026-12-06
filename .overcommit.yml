@@ -80,6 +80,9 @@ PrePush:
 
   Minitest:
     enabled: true
+    # bin/test runs the whole suite, as CI does. Overcommit appends -r<file>
+    # for each test file; sh drops them, because bin/test loads every file.
+    command: ['sh', '-c', 'exec bin/test', 'bin/test']
 
   GitLfs:
     enabled: false
