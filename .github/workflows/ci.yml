@@ -261,7 +261,7 @@ jobs:
           name: gem
           path: kamal-backup-*.gem
           if-no-files-found: error
-          retention-days: 1
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 30 }} # failed jobs can rerun for 30 days
 
   # Runs no bundled gems, since any step here can publish as kamal-backup.
   publish_gem:
