@@ -242,7 +242,6 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0.10"
-          bundler-cache: true
 
       - name: Build gem
         run: gem build kamal-backup.gemspec
@@ -257,39 +256,36 @@ jobs:
             puts "executables=#{spec.executables.join(",")}"
           '
 
-      - name: Check if version needs publishing
-        if: github.event_name != 'pull_request' && needs.release_gate.outputs.should_release == 'true'
-        id: check_version
-        run: |
-          set -euo pipefail
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gem
+          path: kamal-backup-*.gem
+          if-no-files-found: error
+          retention-days: 1
 
-          VERSION=$(ruby -r ./lib/kamal_backup/version -e 'puts KamalBackup::VERSION')
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+  # Runs no bundled gems, since any step here can publish as kamal-backup.
+  publish_gem:
+    runs-on: ubuntu-latest
+    needs: [test, release_gate, gem]
+    if: github.event_name != 'pull_request' && needs.release_gate.outputs.should_release == 'true'
+    permissions:
+      id-token: write # proves to RubyGems that this is the release workflow
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: gem
 
-          GEM_NAME="kamal-backup"
-          ALL_PUBLISHED_VERSIONS=$(( \
-            gem list ^${GEM_NAME}$ -r --all 2>/dev/null || true; \
-            gem list ^${GEM_NAME}$ -r --prerelease 2>/dev/null || true; \
-          ) | sed -n 's/.*(\(.*\)).*/\1/p' \
-            | tr ',' '\n' \
-            | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' \
-            | grep . \
-            | sort -u )
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0.10"
 
-          if echo "$ALL_PUBLISHED_VERSIONS" | grep -Fxq "$VERSION"; then
-            echo "version_changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "version_changed=true" >> "$GITHUB_OUTPUT"
-          fi
-        shell: bash
+      - name: Get a short-lived RubyGems token
+        if: needs.release_gate.outputs.version_changed == 'true'
+        uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
 
       - name: Publish to RubyGems
-        if: steps.check_version.outputs.version_changed == 'true'
+        if: needs.release_gate.outputs.version_changed == 'true'
         run: |
-          mkdir -p "$HOME/.gem"
-          touch "$HOME/.gem/credentials"
-          chmod 0600 "$HOME/.gem/credentials"
-          printf -- "---\n:rubygems_api_key: ${GEM_HOST_API_KEY}\n" > "$HOME/.gem/credentials"
           output=$(gem push "kamal-backup-${VERSION}.gem" 2>&1) || {
             echo "$output"
             if echo "$output" | grep -q "Repushing of gem versions is not allowed"; then
@@ -299,13 +295,13 @@ jobs:
               exit 1
             fi
           }
+          echo "$output"
         env:
-          GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_AUTH_TOKEN }}
-          VERSION: ${{ steps.check_version.outputs.version }}
+          VERSION: ${{ needs.release_gate.outputs.version }}
 
   release:
     runs-on: ubuntu-latest
-    needs: [test, release_gate, image, gem]
+    needs: [test, release_gate, image, publish_gem]
     if: github.event_name != 'pull_request' && needs.release_gate.outputs.should_release == 'true'
     permissions:
       contents: write
